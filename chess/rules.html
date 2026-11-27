@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>The Rules of Extinction Chess — Henry Liang</title>
+  <meta name="description" content="The full rules of extinction chess: no check, no checkmate, kings as ordinary pieces, promotion to king, and the edge cases that decide games.">
+
+  <!-- NESTED PAGE: every asset path must be ROOT-RELATIVE (/css/...), not
+       relative, or it resolves under /chess/ and 404s. -->
+  <link rel="canonical" href="https://henryliang.ca/chess/rules">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://henryliang.ca/chess/rules">
+  <meta property="og:site_name" content="Henry Liang">
+  <meta property="og:title" content="The Rules of Extinction Chess">
+  <meta property="og:description" content="No check, no checkmate, and you can promote a pawn into a king. The complete rules, including the cases that end games unexpectedly.">
+  <meta property="og:image" content="https://henryliang.ca/img/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/project.css?v=2">
+
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('theme');
+        var prefersLight = window.matchMedia('(prefers-color-scheme: light)').matches;
+        document.documentElement.setAttribute('data-theme', saved || (prefersLight ? 'light' : 'dark'));
+      } catch (e) {}
+    })();
+  </script>
+</head>
+
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="nav is-stuck" id="nav">
+    <div class="container nav__inner">
+      <a href="/" class="nav__logo">
+        <span class="nav__logo-mark" aria-hidden="true"></span>
+        <span>Henry Liang</span>
+      </a>
+      <nav class="nav__links" id="nav-links" aria-label="Main">
+        <a href="/">Overview</a>
+        <a href="/chess/rules" aria-current="page">Rules</a>
+        <a href="/play">Play</a>
+      </nav>
+      <div class="nav__actions">
+        <button class="icon-btn" id="theme-toggle" type="button" aria-label="Switch color theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z"/></svg>
+        </button>
+        <button class="icon-btn nav__burger" id="nav-toggle" type="button"
+                aria-label="Open menu" aria-expanded="false" aria-controls="nav-links">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="container playpage">
+      <a class="back-link" href="/"><span aria-hidden="true">&larr;</span> Back to the overview</a>
+
+      <h1 class="playpage__title">The rules</h1>
+      <p class="playpage__lede">
+        Extinction chess changes exactly one rule of standard chess, and that
+        single change removes check, removes checkmate, demotes the king to an
+        ordinary piece, and makes a handful of ordinary-looking moves lose
+        instantly. This page is the complete set, including the cases that
+        decide real games.
+      </p>
+    </div>
+
+    <article>
+      <div class="container case__body">
+
+        <h2 id="win">The win condition</h2>
+        <p>
+          You win by driving any one of your opponent&rsquo;s piece types to
+          zero. All six count equally &mdash; pawn, knight, bishop, rook,
+          queen, king. Capture their last bishop and the game ends at once,
+          whatever else is on the board and regardless of material.
+        </p>
+        <p>
+          A useful consequence: <strong>in any position where the game is
+          still going, both players hold at least one of every type.</strong>
+          The moment that stops being true, the game is already over. Every
+          diagram on this site obeys that constraint, which is why the
+          positions look unusually complete for an endgame.
+        </p>
+
+        <h2 id="king">There is no check and no checkmate</h2>
+        <p>
+          The king is an ordinary piece. It moves one square in any direction,
+          as always, but nothing else about it is special:
+        </p>
+        <div class="spec">
+          <div class="spec__row"><span>Moving onto an attacked square</span><span>Legal</span></div>
+          <div class="spec__row"><span>Leaving your king attacked</span><span>Legal</span></div>
+          <div class="spec__row"><span>Castling out of, through, or into attack</span><span>Legal</span></div>
+          <div class="spec__row"><span>Being &ldquo;checkmated&rdquo;</span><span>Does not exist</span></div>
+          <div class="spec__row"><span>Losing your last king</span><span>Extinction &mdash; you lose</span></div>
+        </div>
+        <p>
+          So there is no legality filter at all: if a piece can reach a square,
+          the move is legal. What replaces check is simpler and harsher. Your
+          king is usually your <em>only</em> king, so letting it be captured
+          ends the game &mdash; not because kings are protected, but because
+          one is all you have.
+        </p>
+
+        <figure class="board-fig">
+          <svg viewBox="0 0 360 360" class="board" role="img"
+               aria-label="Board diagram: White's queen on d4 attacks Black's king on d8 down the open d-file. Black is not in check and may legally play elsewhere, but Qxd8 would end the game by king extinction.">
+            <defs>
+              <pattern id="sqA" width="90" height="90" patternUnits="userSpaceOnUse">
+                <rect width="90" height="90" fill="var(--board-light)"/>
+                <rect x="0"  y="45" width="45" height="45" fill="var(--board-dark)"/>
+                <rect x="45" y="0"  width="45" height="45" fill="var(--board-dark)"/>
+              </pattern>
+            </defs>
+            <rect width="360" height="360" fill="url(#sqA)"/>
+
+            <!-- d8: the king under attack -->
+            <rect x="135" y="0" width="45" height="45" fill="var(--accent-3)" opacity=".55"/>
+
+            <!-- White: Ra1 Nb1 Bc1 Kg1 Ph2 Qd4 -->
+            <text x="22.5"  y="349" class="pc pc--w">&#9820;</text>
+            <text x="67.5"  y="349" class="pc pc--w">&#9822;</text>
+            <text x="112.5" y="349" class="pc pc--w">&#9821;</text>
+            <text x="292.5" y="349" class="pc pc--w">&#9818;</text>
+            <text x="337.5" y="304" class="pc pc--w">&#9823;</text>
+            <text x="157.5" y="214" class="pc pc--w">&#9819;</text>
+
+            <!-- Black: Qa5 Pf7 Nb8 Bc8 Kd8 Rh8 -->
+            <text x="22.5"  y="169" class="pc pc--b">&#9819;</text>
+            <text x="247.5" y="79"  class="pc pc--b">&#9823;</text>
+            <text x="67.5"  y="34"  class="pc pc--b">&#9822;</text>
+            <text x="112.5" y="34"  class="pc pc--b">&#9821;</text>
+            <text x="157.5" y="34"  class="pc pc--b">&#9818;</text>
+            <text x="337.5" y="34"  class="pc pc--b">&#9820;</text>
+
+            <!-- Qd4 up the d-file to d8 -->
+            <line x1="157.5" y1="196" x2="157.5" y2="54" class="arrow"/>
+            <polygon points="157.5,42 151,56 164,56" class="arrowhead"/>
+          </svg>
+          <figcaption>
+            White&rsquo;s queen attacks Black&rsquo;s king down the open d-file.
+            In standard chess that is check, and Black would be obliged to
+            answer it. Here Black is under no such obligation and may legally
+            play anywhere &mdash; but <strong>Qxd8</strong> would take
+            Black&rsquo;s only king and end the game by extinction, so in
+            practice the threat still has to be met. The difference shows at
+            the margins: Black may answer it by <em>counter-attacking</em> a
+            type White is down to its last of, which standard chess would
+            never permit while in check.
+          </figcaption>
+        </figure>
+
+        <h2 id="promotion">Promotion &mdash; including to a king</h2>
+        <p>
+          A pawn reaching the last rank must promote, and it may become a
+          queen, rook, bishop, knight <strong>or king</strong>. Only staying a
+          pawn is disallowed.
+        </p>
+        <p>
+          Promoting to a king is not a curiosity. A second king means losing
+          one is no longer fatal, which turns your most vulnerable piece type
+          into an ordinary one. Against an opponent hunting your king, it is
+          the most direct defence available.
+        </p>
+
+        <h2 id="trap">The promotion trap</h2>
+        <p>
+          Because promotion is compulsory, pushing your <em>last</em> pawn to
+          the last rank removes it from the board and makes your pawns
+          extinct. You lose immediately &mdash; by your own move, having just
+          gained a queen.
+        </p>
+
+        <figure class="board-fig">
+          <svg viewBox="0 0 360 360" class="board" role="img"
+               aria-label="Board diagram: White's only pawn stands on a7 with a8 empty. Pushing it forces promotion, which removes White's last pawn and loses the game by pawn extinction.">
+            <defs>
+              <pattern id="sqB" width="90" height="90" patternUnits="userSpaceOnUse">
+                <rect width="90" height="90" fill="var(--board-light)"/>
+                <rect x="0"  y="45" width="45" height="45" fill="var(--board-dark)"/>
+                <rect x="45" y="0"  width="45" height="45" fill="var(--board-dark)"/>
+              </pattern>
+            </defs>
+            <rect width="360" height="360" fill="url(#sqB)"/>
+
+            <!-- a8: the promotion square -->
+            <rect x="0" y="0" width="45" height="45" fill="var(--accent-3)" opacity=".55"/>
+
+            <!-- White: Ra1 Nb1 Bc1 Qd1 Kg1 Pa7 (one pawn only) -->
+            <text x="22.5"  y="349" class="pc pc--w">&#9820;</text>
+            <text x="67.5"  y="349" class="pc pc--w">&#9822;</text>
+            <text x="112.5" y="349" class="pc pc--w">&#9821;</text>
+            <text x="157.5" y="349" class="pc pc--w">&#9819;</text>
+            <text x="292.5" y="349" class="pc pc--w">&#9818;</text>
+            <text x="22.5"  y="79"  class="pc pc--w">&#9823;</text>
+
+            <!-- Black: Pf7 Nb8 Bc8 Qd8 Kg8 Rh8 -->
+            <text x="247.5" y="79"  class="pc pc--b">&#9823;</text>
+            <text x="67.5"  y="34"  class="pc pc--b">&#9822;</text>
+            <text x="112.5" y="34"  class="pc pc--b">&#9821;</text>
+            <text x="157.5" y="34"  class="pc pc--b">&#9819;</text>
+            <text x="292.5" y="34"  class="pc pc--b">&#9818;</text>
+            <text x="337.5" y="34"  class="pc pc--b">&#9820;</text>
+
+            <!-- a7 pushes to a8 -->
+            <line x1="22.5" y1="58" x2="22.5" y2="36" class="arrow"/>
+            <polygon points="22.5,22 16,36 29,36" class="arrowhead"/>
+          </svg>
+          <figcaption>
+            White&rsquo;s pawn on a7 is the last one White owns. Pushing it to
+            a8 forces a promotion, the pawn stops being a pawn, and
+            White&rsquo;s pawns are extinct &mdash; <strong>White loses on the
+            spot</strong>, having apparently just promoted to a queen. The
+            pawn is not trapped: White has other legal moves and can simply
+            leave it alone. But a last pawn on the seventh rank is a liability
+            rather than an asset, which inverts one of the most reliable
+            instincts in chess.
+          </figcaption>
+        </figure>
+
+        <div class="callout">
+          <h3>Capturing with the last pawn is equally fatal</h3>
+          <p>
+            The same applies to a capture that promotes. If your final pawn
+            takes a piece on the last rank, it still has to promote, and your
+            pawns still go extinct. Winning material and losing the game can
+            be the same move.
+          </p>
+        </div>
+
+        <h2 id="simultaneous">When both sides go extinct at once</h2>
+        <p>
+          A single move can wipe out a type on both sides &mdash; most often a
+          capture that takes the opponent&rsquo;s last pawn while promoting
+          your own. The rule is unambiguous: <strong>the player who made the
+          move wins.</strong> Moving resolves the tie, so a mutual extinction
+          is a win for whoever caused it, not a draw.
+        </p>
+
+        <h2 id="draws">Draws</h2>
+        <p>
+          Three conditions end the game without a winner, all inherited from
+          standard chess:
+        </p>
+        <div class="spec">
+          <div class="spec__row"><span>Stalemate</span><span>No legal move available &mdash; a draw, not a loss</span></div>
+          <div class="spec__row"><span>Fifty-move rule</span><span>100 half-moves with no capture or pawn move</span></div>
+          <div class="spec__row"><span>Threefold repetition</span><span>The same position reached three times</span></div>
+        </div>
+        <p>
+          Stalemate is worth dwelling on. With no check to constrain them,
+          players rarely run out of legal moves, so stalemate is far less
+          common here than in standard chess. Draws in general are scarce,
+          because almost every position contains some piece type that one
+          side is down to its last of.
+        </p>
+
+        <h2 id="unchanged">Everything else is standard</h2>
+        <p>
+          No other rule changes. Pieces move exactly as they do in chess, and
+          the usual special cases survive intact:
+        </p>
+        <div class="spec">
+          <div class="spec__row"><span>Castling</span><span>Both sides, normal squares &mdash; and legal through attack</span></div>
+          <div class="spec__row"><span>En passant</span><span>Unchanged</span></div>
+          <div class="spec__row"><span>Two-square pawn advance</span><span>Unchanged</span></div>
+          <div class="spec__row"><span>Starting position</span><span>Identical to standard chess</span></div>
+        </div>
+
+        <div class="cta">
+          <div class="cta__text">
+            <h3>Try it against the engine</h3>
+            <p>
+              The quickest way to feel how different this is: play a game. The
+              board tracks how close each piece type is to extinction as you
+              go.
+            </p>
+          </div>
+          <a class="btn btn--primary" href="/play">Play the engine</a>
+        </div>
+
+      </div>
+    </article>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer__inner">
+      <p>&copy; <span id="year">2026</span> Henry Liang</p>
+      <p class="footer__note"><a href="mailto:h74liang@uwaterloo.ca">h74liang@uwaterloo.ca</a></p>
+    </div>
+  </footer>
+
+  <script src="/js/main.js"></script>
+</body>
+</html>
