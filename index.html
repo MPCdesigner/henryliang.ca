@@ -28,7 +28,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="css/project.css?v=2">
+  <link rel="stylesheet" href="css/project.css?v=3">
 
   <!-- KaTeX for the maths. Chosen over MathJax: renders synchronously so
        there's no layout shift, and it's a fraction of the weight. Pinned to an
@@ -72,10 +72,11 @@
       <nav class="nav__links" id="nav-links" aria-label="Main">
         <a href="#variant">Variant</a>
         <a href="#problem">Problem</a>
-        <a href="#play">Play</a>
-        <a href="#architecture">Network</a>
-        <a href="#search">Search</a>
-        <a href="#training">Training</a>
+        <a href="/chess/rules">Rules</a>
+        <a href="/chess/network">Network</a>
+        <a href="/chess/search">Search</a>
+        <a href="/chess/training">Training</a>
+        <a href="/play">Play</a>
       </nav>
       <div class="nav__actions">
         <button class="icon-btn" id="theme-toggle" type="button" aria-label="Switch color theme">
@@ -221,10 +222,6 @@
         </blockquote>
 
         <!-- ─── The learning problem ─── -->
-        <p class="case__next">
-          <a class="case__next-link" href="/chess/rules">The full rules, with the edge cases that decide games &rarr;</a>
-        </p>
-
         <h2 id="problem">The problem: nothing to learn from</h2>
         <p>
           Training a chess engine normally starts with data. Millions of human
@@ -308,397 +305,48 @@
         </aside>
 
         <!-- ─── Architecture ─── -->
-        <h2 id="architecture">Architecture</h2>
+        <h2 id="deeper">How it works</h2>
         <p>
-          The engine follows the AlphaZero template: a single network with a
-          policy head and a value head, guiding Monte Carlo tree search. Both
-          heads train purely on the outcomes of the network's own games.
+          The engine is written up in full across four pages. They read in
+          order, but each stands on its own.
         </p>
-
-        <div class="spec">
-          <div class="spec__row"><span>Residual tower</span><span>20 blocks × 256 filters</span></div>
-          <div class="spec__row"><span>Parameters</span><span>~24.5M (98 MB per checkpoint)</span></div>
-          <div class="spec__row"><span>Input encoding</span><span>115 planes, 8×8</span></div>
-          <div class="spec__row"><span>Policy output</span><span>4,864 (76 move planes × 64 squares)</span></div>
-          <div class="spec__row"><span>Search</span><span>MCTS, 100–800 simulations/move</span></div>
-        </div>
-
-        <p>
-          The input encoding is where the variant shows up. Alongside the usual
-          piece planes, board history, castling rights and move clock, there's a
-          dedicated <strong>endangered plane</strong> — an explicit signal for
-          which piece types are close to extinction. The network could in
-          principle infer this by counting pieces, but making it an input rather
-          than something to be learned lets the residual tower spend its
-          capacity on strategy instead of arithmetic.
-        </p>
-
-        <h3>What comes out of it</h3>
-        <p>
-          The tower is ordinary. What matters is the two heads, because they are
-          what the search consumes — and neither one decides a move on its own.
-        </p>
-        <p>
-          The <strong>policy head</strong> emits 4,864 logits, which is 76 move
-          planes × 64 origin squares. The plane encodes <em>what kind</em> of
-          move it is — a queen-like ray in one of eight directions, a knight
-          jump, or a promotion — and the square says where it starts. Extinction
-          chess needs more planes than standard chess does, because promoting to
-          a king is legal and has to be representable. Masked to the legal moves
-          and softmaxed, this becomes <span class="tok">P(a)</span>, a prior
-          probability over moves.
-        </p>
-        <p>
-          The <strong>value head</strong> collapses the same tower output to a
-          single number through a tanh, so <span class="tok">v ∈ [−1, 1]</span>,
-          read from the perspective of whoever is to move. +1 means the player
-          about to move is winning.
-        </p>
-        <p>
-          The distinction that matters: <strong>the policy is a prior, not a
-          decision, and the value replaces playing the game out.</strong>
-          Classical MCTS estimated a position by playing random moves to the end
-          thousands of times. Here a single forward pass substitutes for all of
-          that, and the policy tells the search which branches deserve attention
-          first. The search then overrules both — routinely.
-        </p>
-
-        <h3>Terminal-position drilling</h3>
-        <p>
-          Pure self-play produced a specific, persistent weakness: the engine
-          would build a winning position and then fail to actually take the
-          final piece. Extinction wins are single, exact captures, and they show
-          up too rarely in ordinary self-play for the value head to weight them
-          properly.
-        </p>
-        <p>
-          The fix was a supplementary training phase. After each iteration's
-          normal training, the trainer generates synthetic near-terminal
-          positions — boards one capture away from extinction — and drills the
-          network on them at a reduced learning rate, with a second, harder pool
-          trained more gently still. It's a targeted correction for a failure
-          mode that self-play alone doesn't sample often enough to fix.
-        </p>
-
-        <!-- ─── Search ─── -->
-        <h2 id="search">Inside the search</h2>
-        <p>
-          One "simulation" is four steps: walk down the tree to a position
-          nobody has evaluated yet, expand it, evaluate it with one forward
-          pass, and push that result back up to the root. Repeat 800 times and
-          the distribution of visits across the root's children is the move the
-          engine plays — and, during training, the target π that the policy head
-          learns from.
-        </p>
-
-        <figure class="board-fig">
-          <svg viewBox="0 0 560 230" class="diagram" role="img"
-               aria-label="One MCTS simulation: select down the tree by PUCT score, expand the leaf, evaluate it with the network, then back the value up to the root.">
-            <!-- edges -->
-            <g class="dg-edge">
-              <line x1="120" y1="48"  x2="64"  y2="110"/>
-              <line x1="120" y1="48"  x2="176" y2="110"/>
-              <line x1="176" y1="128" x2="134" y2="186"/>
-              <line x1="176" y1="128" x2="218" y2="186"/>
-            </g>
-            <g class="dg-edge dg-edge--hot">
-              <line x1="120" y1="48" x2="176" y2="110"/>
-              <line x1="176" y1="128" x2="218" y2="186"/>
-            </g>
-            <!-- nodes -->
-            <circle cx="120" cy="36"  r="17" class="dg-node dg-node--root"/>
-            <circle cx="64"  cy="119" r="15" class="dg-node"/>
-            <circle cx="176" cy="119" r="15" class="dg-node dg-node--hot"/>
-            <circle cx="134" cy="196" r="15" class="dg-node"/>
-            <circle cx="218" cy="196" r="15" class="dg-node dg-node--leaf"/>
-            <text x="120" y="41"  class="dg-lbl">root</text>
-            <text x="218" y="201" class="dg-lbl">new</text>
-            <!-- phases -->
-            <text x="300" y="30"  class="dg-step"><tspan class="dg-num">1</tspan> Select</text>
-            <text x="300" y="48"  class="dg-sub">follow the highest PUCT score at every level</text>
-            <text x="300" y="78"  class="dg-step"><tspan class="dg-num">2</tspan> Expand</text>
-            <text x="300" y="96"  class="dg-sub">create children for every legal move</text>
-            <text x="300" y="126" class="dg-step"><tspan class="dg-num">3</tspan> Evaluate</text>
-            <text x="300" y="144" class="dg-sub">one forward pass → priors P(a) and value v</text>
-            <text x="300" y="174" class="dg-step"><tspan class="dg-num">4</tspan> Back up</text>
-            <text x="300" y="192" class="dg-sub">add v to every ancestor, increment their counts</text>
-            <!-- backup arrow -->
-            <path d="M236,186 C280,150 268,80 140,44" class="dg-backarrow"/>
-          </svg>
-          <figcaption>
-            One simulation. Steps 1–2 are pure bookkeeping; the only neural
-            network call is step 3, which is why the search is bounded by
-            forward passes rather than by tree work.
-          </figcaption>
-        </figure>
-
-        <h3>Choosing which branch to walk down</h3>
-        <p>
-          Every step of the descent picks the child with the highest PUCT score:
-        </p>
-
-        <div class="formula">
-          <div class="formula__math">
-            $$\text{score}(a)\;=\;\textcolor{#22c55e}{Q(a)}\;+\;\textcolor{#c04bff}{c_{\text{puct}}}\cdot\textcolor{#7c5cff}{P(a)}\cdot\frac{\sqrt{N(s)}}{1+N(a)}$$
+        <div class="rulediff">
+          <div class="rulediff__col">
+            <h3><a href="/chess/rules">The rules</a></h3>
+            <ul>
+              <li>Why there is no check and no checkmate</li>
+              <li>Promotion to king, and when promoting loses</li>
+              <li>The edge cases that end games unexpectedly</li>
+            </ul>
           </div>
-          <dl class="params">
-            <div><dt class="tok tok--q">\(Q(a)\)</dt><dd>mean value of every simulation that has gone through <em>a</em>, read from the moving side's perspective. Exploitation.</dd></div>
-            <div><dt class="tok tok--p">\(P(a)\)</dt><dd>the policy head's prior for <em>a</em>. What the network thinks before any lookahead.</dd></div>
-            <div><dt>\(N(a)\)</dt><dd>visits to <em>a</em> so far</dd></div>
-            <div><dt>\(N(s)\)</dt><dd>visits to the parent position</dd></div>
-            <div><dt class="tok tok--c">\(c_{\text{puct}}\)</dt><dd>exploration weight. 2.5 during training; 3.5 on the deployed engine, because this network is still overconfident and benefits from being pushed to look wider.</dd></div>
-          </dl>
-        </div>
-
-        <p>
-          The second term is what makes this work. It starts large for
-          high-prior moves and <strong>decays as that move accumulates
-          visits</strong> — the <span class="tok">1 + N(a)</span> denominator
-          means the hundredth visit to a move is worth far less attention than
-          the first. Meanwhile <span class="tok">√N(s)</span> grows as the whole
-          search deepens, so exploration never dies off entirely. A move the
-          network dismissed can still get examined, just later.
-        </p>
-        <p>
-          So the search begins by trusting the network and ends by trusting the
-          results. Early simulations follow the policy almost exactly; after a
-          few hundred, <span class="tok tok--q">Q</span> dominates and the
-          visit distribution reflects what actually happened when the moves were
-          played out.
-        </p>
-
-        <h3>Two selections, worked through</h3>
-        <p>
-          Three legal moves, priors 0.60 / 0.30 / 0.10, with
-          <span class="tok tok--c">c<sub>puct</sub></span> = 2.5. After ten
-          simulations the root has learned something the policy did not know:
-        </p>
-
-        <div class="steptable">
-          <table>
-            <caption>After 10 simulations — √N(s) = 3.162</caption>
-            <thead><tr><th>move</th><th>P</th><th>N</th><th>Q</th><th>exploration term</th><th>score</th></tr></thead>
-            <tbody>
-              <tr><td>A</td><td>0.60</td><td>7</td><td>+0.100</td><td>0.593</td><td>0.693</td></tr>
-              <tr class="is-pick"><td>B</td><td>0.30</td><td>2</td><td>+0.350</td><td>0.791</td><td><strong>1.141</strong></td></tr>
-              <tr><td>C</td><td>0.10</td><td>0</td><td>0.000</td><td>0.791</td><td>0.791</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p>
-          <strong>B wins, despite half A's prior.</strong> A was the network's
-          favourite and got explored first, but seven visits shrank its
-          exploration term and the results came back mediocre. B looks better
-          where it has been tried. C, never tried at all, keeps its full
-          exploration term and is already ahead of A.
-        </p>
-        <p>
-          Simulation 11 goes to B and the leaf evaluates at −0.50, dragging B's
-          average down:
-        </p>
-
-        <div class="steptable">
-          <table>
-            <caption>After 11 simulations — √N(s) = 3.317</caption>
-            <thead><tr><th>move</th><th>P</th><th>N</th><th>Q</th><th>exploration term</th><th>score</th></tr></thead>
-            <tbody>
-              <tr><td>A</td><td>0.60</td><td>7</td><td>+0.100</td><td>0.622</td><td>0.722</td></tr>
-              <tr><td>B</td><td>0.30</td><td>3</td><td>+0.067</td><td>0.622</td><td>0.689</td></tr>
-              <tr class="is-pick"><td>C</td><td>0.10</td><td>0</td><td>0.000</td><td>0.829</td><td><strong>0.829</strong></td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p>
-          One bad result is enough to drop B below A, and now C finally gets its
-          turn. That is the self-correcting part: a move only stays favoured
-          while the simulations keep agreeing, and a move the network rated at
-          10% still gets examined rather than being written off.
-        </p>
-
-        <h3>Noise, and where it goes</h3>
-        <p>
-          Trained on its own search output, a network can quietly stop
-          considering moves entirely — the prior collapses toward zero, the
-          exploration term never lifts them, they never get visited, and nothing
-          generates evidence to the contrary. During self-play the priors at the
-          <em>root only</em> are perturbed before searching:
-        </p>
-
-        <div class="formula">
-          <div class="formula__math">
-            $$P'(a)\;=\;(1-\textcolor{#c04bff}{\varepsilon})\,\textcolor{#7c5cff}{P(a)}\;+\;\textcolor{#c04bff}{\varepsilon}\,\eta_{a},\qquad \eta\sim\mathrm{Dir}(\textcolor{#c04bff}{\alpha})$$
+          <div class="rulediff__col">
+            <h3><a href="/chess/network">The network</a></h3>
+            <ul>
+              <li>115 input planes, a 20-block residual tower</li>
+              <li>The value head and the policy head</li>
+              <li>Terminal-position drilling</li>
+            </ul>
           </div>
-          <dl class="params">
-            <div><dt class="tok tok--c">\(\varepsilon\)</dt><dd>how much noise to mix in. 0.75 in training, 0.3 on the deployed engine.</dd></div>
-            <div><dt class="tok tok--c">\(\alpha\)</dt><dd>Dirichlet concentration. Higher spreads the noise more evenly across moves; 2.0 in training, raised twice after the policy head was caught collapsing rare promotion planes to roughly zero probability.</dd></div>
-          </dl>
+        </div>
+        <div class="rulediff">
+          <div class="rulediff__col">
+            <h3><a href="/chess/search">Inside the search</a></h3>
+            <ul>
+              <li>MCTS, and the explicit PUCT formula</li>
+              <li>Two selections worked through by hand</li>
+              <li>Dirichlet noise, and where it goes</li>
+            </ul>
+          </div>
+          <div class="rulediff__col">
+            <h3><a href="/chess/training">Training at scale</a></h3>
+            <ul>
+              <li>1,300 iterations on shared hardware</li>
+              <li>Telling improvement from noise</li>
+              <li>Two regressions, and the bug inside the fix</li>
+            </ul>
+          </div>
         </div>
 
-        <p>
-          Root-only is deliberate. Noise at the root changes which lines get
-          explored; noise deeper in the tree would corrupt the evaluations those
-          lines produce. And it is applied <em>once</em> per root — a detail
-          that turned out to matter more than it sounds, because the search runs
-          in repeated chunks while pondering, and re-drawing the noise on every
-          chunk quietly flattened the priors toward uniform until it was caught.
-        </p>
-        <p>
-          A last detail that looks like a mistake and isn't: the engine plays the
-          <strong>most-visited</strong> move, not the highest-valued one. A
-          single simulation returning +0.9 is noise; a move that attracted three
-          hundred visits earned them by repeatedly surviving. Visit count is the
-          more robust statistic, and it is the one that becomes π.
-        </p>
-
-        <!-- ─── Training ─── -->
-        <h2 id="training">Training at scale</h2>
-        <p>
-          Every iteration plays ~400 complete games against itself, harvests
-          roughly 15,000 positions, and trains on a rolling buffer of the last
-          five iterations. Then it does it again.
-        </p>
-
-        <div class="case__stats">
-          <div class="stat"><span class="stat__num">1,300</span><span class="stat__label">training iterations completed</span></div>
-          <div class="stat"><span class="stat__num">~10.7M</span><span class="stat__label">network evaluations per iteration</span></div>
-          <div class="stat"><span class="stat__num">3.5 hrs</span><span class="stat__label">wall-clock per iteration</span></div>
-          <div class="stat"><span class="stat__num">128</span><span class="stat__label">checkpoints archived (13 GB)</span></div>
-        </div>
-
-        <p>
-          That works out to well over 400,000 self-play games and several
-          billion network evaluations, spread across months of cluster time on
-          a mix of RTX 3090, 4090 and A10G nodes. Self-play generation is the
-          bottleneck by an enormous margin — the training step itself takes
-          about two minutes of each three-and-a-half-hour cycle.
-        </p>
-
-        <h3>The infrastructure is most of the work</h3>
-        <p>
-          A training run this long is really an exercise in operations. Jobs hit
-          SLURM wall-time limits and have to resubmit themselves mid-run,
-          preserving the replay buffer and optimizer state. Nodes fail. GPUs
-          crash mid-benchmark. At one point a driver upgrade drained the node
-          that generated supplementary games, and the loss curves quietly
-          <em>improved</em> — not because the model got better, but because a
-          smaller training set is a cleaner, weaker signal. Reading that
-          correctly, rather than celebrating it, mattered.
-        </p>
-        <p>
-          A separate incident cost a full iteration of logs: a job died with a
-          node failure, SLURM auto-requeued it, and the requeued run truncated
-          the original log file on open. The fix was one flag — appending rather
-          than truncating — but finding it meant reconstructing what happened
-          from checkpoint timestamps and the raw <code>.npz</code> buffers on disk.
-        </p>
-
-        <h3>Knowing whether it's improving</h3>
-        <p>
-          With no external opponent to measure against, strength is assessed
-          entirely through self-reference. Every tenth checkpoint triggers an
-          automated battery: head-to-head matches against recent iterations,
-          against distant historical anchors, a fixed tactical suite, and a
-          "win-taking" test that checks whether the engine converts positions
-          where an extinction capture is available.
-        </p>
-        <p>
-          This is noisier than it sounds. Head-to-head results between adjacent
-          checkpoints sit inside a ±7% noise floor, so a single matchup proves
-          nothing. Distant anchors are the load-bearing signal — if the current
-          model still beats a checkpoint from 900 iterations ago at the same
-          rate, it hasn't regressed, even when neighbouring comparisons look
-          flat.
-        </p>
-
-        <div class="case__stats">
-          <div class="stat"><span class="stat__num">98.5%</span><span class="stat__label">vs. the iteration-100 baseline</span></div>
-          <div class="stat"><span class="stat__num">100%</span><span class="stat__label">vs. random play</span></div>
-          <div class="stat"><span class="stat__num">95.0%</span><span class="stat__label">on the tactical suite</span></div>
-          <div class="stat"><span class="stat__num">64.5%</span><span class="stat__label">vs. iteration 1,200, the previous deployment</span></div>
-        </div>
-
-        <h3>Reading a plateau correctly</h3>
-        <p>
-          Around iteration 1,020 progress stalled — the model scored 51% against
-          its own predecessor from ten iterations earlier, statistically
-          indistinguishable from a tie. The diagnosis was that MCTS exploration
-          had narrowed: the search kept re-confirming what the network already
-          believed instead of testing alternatives.
-        </p>
-        <p>
-          Widening the root exploration parameters produced exactly the pattern
-          you'd hope for and exactly the one that looks like failure. Policy loss
-          rose. Head-to-head results against recent checkpoints dipped below 50%.
-          But the tactical suite jumped 15 points, and performance against
-          distant historical anchors held steady. The model wasn't worse — it
-          was playing <em>differently</em>, which depresses head-to-head scores
-          against its own recent lineage. Reverting on the loss curve alone
-          would have thrown away a real improvement.
-        </p>
-
-        <h3>The bug that was hiding inside the fix</h3>
-        <p>
-          Then, for about twenty iterations, the model started losing to itself.
-          Iteration 1,120 scored 42.5% against iteration 1,110. Iteration 1,130
-          managed 41.5% against iteration 1,090 and 42.5% against 1,070 — a
-          model consistently worse than versions of itself from forty iterations
-          earlier.
-        </p>
-        <p>
-          What made it hard to act on is that nothing looked broken. The
-          absolute markers held: still 100% against random play, still ~89%
-          against the iteration-100 baseline, tactical suite steady, win-taking
-          at 94%. Only the comparisons against its own recent lineage were
-          sliding, which is exactly the signature of harmless stylistic drift —
-          the thing the previous section says <em>not</em> to panic about. The
-          case for "wait and see" was genuinely strong right up until the
-          absolute markers began slipping too.
-        </p>
-        <p>
-          The cause turned out to be the drilling phase described above — the
-          fix for one weakness was quietly creating another. Drilling runs last
-          in each iteration, on curated near-terminal positions whose feature
-          distribution looks nothing like ordinary midgame play. It ran with the
-          network in training mode, so those final batches updated BatchNorm's
-          running mean and variance. At the default momentum of 0.1, the last
-          twenty batches carry <strong>1 − 0.9<sup>20</sup> ≈ 88%</strong> of
-          the exponential weight in those statistics at the moment the
-          checkpoint is saved.
-        </p>
-        <p>
-          So every checkpoint was being written with normalisation statistics
-          calibrated to drill positions, then loaded for the next round of
-          self-play where BatchNorm uses exactly those stored statistics to
-          normalise ordinary midgame positions. The network was being quietly
-          miscalibrated against the positions it actually plays, once per
-          iteration, compounding.
-        </p>
-        <p>
-          The fix is to put the BatchNorm layers in eval mode before drilling:
-          the running statistics freeze, while the learnable scale and bias
-          keep training normally. The next iteration's <code>model.train()</code>
-          restores them, so nothing needs unfreezing.
-        </p>
-        <p>
-          Iteration 1,140 was the first checkpoint fully trained under the fix,
-          and it produced the largest single-benchmark improvement in the
-          project's history: <strong>82.5% against iteration 1,130</strong>, and
-          25–30 point swings against every recent ancestor. The absolute markers
-          set new all-time peaks — 96.0% against the iteration-100 baseline,
-          beating a record that had stood since iteration 1,070. The record
-          has since been raised again, to 98.5% — set at iteration 1,190 and
-          matched by iteration 1,300, the checkpoint running on this site.
-        </p>
-        <p>
-          One honest cost came with it. Win-taking — converting positions where
-          an extinction capture is available — dropped from 80% to 72% at low
-          simulation counts. The distorted statistics had been giving the model
-          artificially sharp recognition of immediate wins, and correcting them
-          took that edge away. The bug was doing something useful. It was just
-          doing far more damage everywhere else.
-        </p>
-
-        <!-- ─── Reflection ─── -->
         <h2 id="reflection">What I'd do differently</h2>
         <p>
           <strong>Batched evaluation from the start.</strong> The evaluator
