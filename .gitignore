@@ -28,7 +28,8 @@ img/extinction-chess.svg
 # Internal engineering notes — kept on disk for continuity across sessions,
 # but Cloudflare Pages would serve this at /site_briefing.txt where a visitor
 # could read candid project status, cost figures and infra detail. Keep local.
-site_briefing.txt
+# The * also covers backups/snapshots, which would be served too.
+site_briefing*.txt
 
 # Temporary browser-test harnesses (_cdp*.py etc). Never commit these.
 _*.py
