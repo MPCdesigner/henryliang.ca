@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>The network &mdash; Extinction Chess Engine &mdash; Henry Liang</title>
+  <meta name="description" content="The residual tower behind the extinction chess engine: 115 input planes, a 20-block tower, and the two heads that make self-play learning possible.">
+
+  <!-- NESTED PAGE: asset paths must be ROOT-RELATIVE (/css/...) or they
+       resolve under /chess/ and 404. -->
+  <link rel="canonical" href="https://henryliang.ca/chess/network">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://henryliang.ca/chess/network">
+  <meta property="og:site_name" content="Henry Liang">
+  <meta property="og:title" content="The network &mdash; Extinction Chess Engine">
+  <meta property="og:description" content="The residual tower behind the extinction chess engine: 115 input planes, a 20-block tower, and the two heads that make self-play learning possible.">
+  <meta property="og:image" content="https://henryliang.ca/img/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/project.css?v=3">
+
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('theme');
+        var prefersLight = window.matchMedia('(prefers-color-scheme: light)').matches;
+        document.documentElement.setAttribute('data-theme', saved || (prefersLight ? 'light' : 'dark'));
+      } catch (e) {}
+    })();
+  </script>
+</head>
+
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="nav is-stuck" id="nav">
+    <div class="container nav__inner">
+      <a href="/" class="nav__logo">
+        <span class="nav__logo-mark" aria-hidden="true"></span>
+        <span>Henry Liang</span>
+      </a>
+      <nav class="nav__links" id="nav-links" aria-label="Main">
+        <a href="/">Overview</a>
+        <a href="/chess/rules">Rules</a>
+        <a href="/chess/network" aria-current="page">Network</a>
+        <a href="/chess/search">Search</a>
+        <a href="/chess/training">Training</a>
+        <a href="/play">Play</a>
+      </nav>
+      <div class="nav__actions">
+        <button class="icon-btn" id="theme-toggle" type="button" aria-label="Switch color theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z"/></svg>
+        </button>
+        <button class="icon-btn nav__burger" id="nav-toggle" type="button"
+                aria-label="Open menu" aria-expanded="false" aria-controls="nav-links">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="container playpage">
+      <a class="back-link" href="/"><span aria-hidden="true">&larr;</span> Back to the overview</a>
+
+      <h1 class="playpage__title">The network</h1>
+      <p class="playpage__lede">
+        One network does two jobs at once: it judges how good a position is, and it guesses which moves are worth examining. Both come from the same tower, and both are trained without a single human game.
+      </p>
+    </div>
+
+    <article>
+      <div class="container case__body">
+        <p>
+          The engine follows the AlphaZero template: a single network with a
+          policy head and a value head, guiding Monte Carlo tree search. Both
+          heads train purely on the outcomes of the network's own games.
+        </p>
+
+        <div class="spec">
+          <div class="spec__row"><span>Residual tower</span><span>20 blocks × 256 filters</span></div>
+          <div class="spec__row"><span>Parameters</span><span>~24.5M (98 MB per checkpoint)</span></div>
+          <div class="spec__row"><span>Input encoding</span><span>115 planes, 8×8</span></div>
+          <div class="spec__row"><span>Policy output</span><span>4,864 (76 move planes × 64 squares)</span></div>
+          <div class="spec__row"><span>Search</span><span>MCTS, 100–800 simulations/move</span></div>
+        </div>
+
+        <p>
+          The input encoding is where the variant shows up. Alongside the usual
+          piece planes, board history, castling rights and move clock, there's a
+          dedicated <strong>endangered plane</strong> — an explicit signal for
+          which piece types are close to extinction. The network could in
+          principle infer this by counting pieces, but making it an input rather
+          than something to be learned lets the residual tower spend its
+          capacity on strategy instead of arithmetic.
+        </p>
+
+        <h2>What comes out of it</h2>
+        <p>
+          The tower is ordinary. What matters is the two heads, because they are
+          what the search consumes — and neither one decides a move on its own.
+        </p>
+        <p>
+          The <strong>policy head</strong> emits 4,864 logits, which is 76 move
+          planes × 64 origin squares. The plane encodes <em>what kind</em> of
+          move it is — a queen-like ray in one of eight directions, a knight
+          jump, or a promotion — and the square says where it starts. Extinction
+          chess needs more planes than standard chess does, because promoting to
+          a king is legal and has to be representable. Masked to the legal moves
+          and softmaxed, this becomes <span class="tok">P(a)</span>, a prior
+          probability over moves.
+        </p>
+        <p>
+          The <strong>value head</strong> collapses the same tower output to a
+          single number through a tanh, so <span class="tok">v ∈ [−1, 1]</span>,
+          read from the perspective of whoever is to move. +1 means the player
+          about to move is winning.
+        </p>
+        <p>
+          The distinction that matters: <strong>the policy is a prior, not a
+          decision, and the value replaces playing the game out.</strong>
+          Classical MCTS estimated a position by playing random moves to the end
+          thousands of times. Here a single forward pass substitutes for all of
+          that, and the policy tells the search which branches deserve attention
+          first. The search then overrules both — routinely.
+        </p>
+
+        <h2 id="drilling">Terminal-position drilling</h2>
+        <p>
+          Pure self-play produced a specific, persistent weakness: the engine
+          would build a winning position and then fail to actually take the
+          final piece. Extinction wins are single, exact captures, and they show
+          up too rarely in ordinary self-play for the value head to weight them
+          properly.
+        </p>
+        <p>
+          The fix was a supplementary training phase. After each iteration's
+          normal training, the trainer generates synthetic near-terminal
+          positions — boards one capture away from extinction — and drills the
+          network on them at a reduced learning rate, with a second, harder pool
+          trained more gently still. It's a targeted correction for a failure
+          mode that self-play alone doesn't sample often enough to fix.
+        </p>
+
+        <!-- ─── Search ─── -->
+
+        <p class="case__next">
+          <a class="case__next-link" href="/chess/search">Next: how the engine searches &rarr;</a>
+        </p>
+      </div>
+    </article>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer__inner">
+      <p>&copy; <span id="year">2026</span> Henry Liang</p>
+      <p class="footer__note"><a href="mailto:h74liang@uwaterloo.ca">h74liang@uwaterloo.ca</a></p>
+    </div>
+  </footer>
+
+  <script src="/js/main.js"></script>
+</body>
+</html>

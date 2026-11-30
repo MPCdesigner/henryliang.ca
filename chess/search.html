@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>Inside the search &mdash; Extinction Chess Engine &mdash; Henry Liang</title>
+  <meta name="description" content="How the engine searches: Monte Carlo tree search guided by PUCT, with the explicit formula, two worked selections and the Dirichlet noise that keeps self-play honest.">
+
+  <!-- NESTED PAGE: asset paths must be ROOT-RELATIVE (/css/...) or they
+       resolve under /chess/ and 404. -->
+  <link rel="canonical" href="https://henryliang.ca/chess/search">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://henryliang.ca/chess/search">
+  <meta property="og:site_name" content="Henry Liang">
+  <meta property="og:title" content="Inside the search &mdash; Extinction Chess Engine">
+  <meta property="og:description" content="How the engine searches: Monte Carlo tree search guided by PUCT, with the explicit formula, two worked selections and the Dirichlet noise that keeps self-play honest.">
+  <meta property="og:image" content="https://henryliang.ca/img/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/project.css?v=3">
+
+  <!-- KaTeX for the maths. Renders synchronously, so no layout shift, and a
+       fraction of MathJax's weight. Pinned. If the CDN is unreachable the
+       \( \) source stays readable rather than breaking the page. -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css">
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/contrib/auto-render.min.js"
+          onload="renderMathInElement(document.body, {
+            delimiters: [
+              {left: '$$', right: '$$', display: true},
+              {left: '\\(', right: '\\)', display: false}
+            ],
+            throwOnError: false
+          });"></script>
+
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('theme');
+        var prefersLight = window.matchMedia('(prefers-color-scheme: light)').matches;
+        document.documentElement.setAttribute('data-theme', saved || (prefersLight ? 'light' : 'dark'));
+      } catch (e) {}
+    })();
+  </script>
+</head>
+
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="nav is-stuck" id="nav">
+    <div class="container nav__inner">
+      <a href="/" class="nav__logo">
+        <span class="nav__logo-mark" aria-hidden="true"></span>
+        <span>Henry Liang</span>
+      </a>
+      <nav class="nav__links" id="nav-links" aria-label="Main">
+        <a href="/">Overview</a>
+        <a href="/chess/rules">Rules</a>
+        <a href="/chess/network">Network</a>
+        <a href="/chess/search" aria-current="page">Search</a>
+        <a href="/chess/training">Training</a>
+        <a href="/play">Play</a>
+      </nav>
+      <div class="nav__actions">
+        <button class="icon-btn" id="theme-toggle" type="button" aria-label="Switch color theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z"/></svg>
+        </button>
+        <button class="icon-btn nav__burger" id="nav-toggle" type="button"
+                aria-label="Open menu" aria-expanded="false" aria-controls="nav-links">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="container playpage">
+      <a class="back-link" href="/"><span aria-hidden="true">&larr;</span> Back to the overview</a>
+
+      <h1 class="playpage__title">Inside the search</h1>
+      <p class="playpage__lede">
+        The network alone is a strong intuition and a poor player. What turns it into an engine is the search wrapped around it — a few thousand simulations, each one steered by a formula that balances what the network believes against what it has not yet tried.
+      </p>
+    </div>
+
+    <article>
+      <div class="container case__body">
+        <p>
+          One "simulation" is four steps: walk down the tree to a position
+          nobody has evaluated yet, expand it, evaluate it with one forward
+          pass, and push that result back up to the root. Repeat 800 times and
+          the distribution of visits across the root's children is the move the
+          engine plays — and, during training, the target π that the policy head
+          learns from.
+        </p>
+
+        <figure class="board-fig">
+          <svg viewBox="0 0 560 230" class="diagram" role="img"
+               aria-label="One MCTS simulation: select down the tree by PUCT score, expand the leaf, evaluate it with the network, then back the value up to the root.">
+            <!-- edges -->
+            <g class="dg-edge">
+              <line x1="120" y1="48"  x2="64"  y2="110"/>
+              <line x1="120" y1="48"  x2="176" y2="110"/>
+              <line x1="176" y1="128" x2="134" y2="186"/>
+              <line x1="176" y1="128" x2="218" y2="186"/>
+            </g>
+            <g class="dg-edge dg-edge--hot">
+              <line x1="120" y1="48" x2="176" y2="110"/>
+              <line x1="176" y1="128" x2="218" y2="186"/>
+            </g>
+            <!-- nodes -->
+            <circle cx="120" cy="36"  r="17" class="dg-node dg-node--root"/>
+            <circle cx="64"  cy="119" r="15" class="dg-node"/>
+            <circle cx="176" cy="119" r="15" class="dg-node dg-node--hot"/>
+            <circle cx="134" cy="196" r="15" class="dg-node"/>
+            <circle cx="218" cy="196" r="15" class="dg-node dg-node--leaf"/>
+            <text x="120" y="41"  class="dg-lbl">root</text>
+            <text x="218" y="201" class="dg-lbl">new</text>
+            <!-- phases -->
+            <text x="300" y="30"  class="dg-step"><tspan class="dg-num">1</tspan> Select</text>
+            <text x="300" y="48"  class="dg-sub">follow the highest PUCT score at every level</text>
+            <text x="300" y="78"  class="dg-step"><tspan class="dg-num">2</tspan> Expand</text>
+            <text x="300" y="96"  class="dg-sub">create children for every legal move</text>
+            <text x="300" y="126" class="dg-step"><tspan class="dg-num">3</tspan> Evaluate</text>
+            <text x="300" y="144" class="dg-sub">one forward pass → priors P(a) and value v</text>
+            <text x="300" y="174" class="dg-step"><tspan class="dg-num">4</tspan> Back up</text>
+            <text x="300" y="192" class="dg-sub">add v to every ancestor, increment their counts</text>
+            <!-- backup arrow -->
+            <path d="M236,186 C280,150 268,80 140,44" class="dg-backarrow"/>
+          </svg>
+          <figcaption>
+            One simulation. Steps 1–2 are pure bookkeeping; the only neural
+            network call is step 3, which is why the search is bounded by
+            forward passes rather than by tree work.
+          </figcaption>
+        </figure>
+
+        <h2>Choosing which branch to walk down</h2>
+        <p>
+          Every step of the descent picks the child with the highest PUCT score:
+        </p>
+
+        <div class="formula">
+          <div class="formula__math">
+            $$\text{score}(a)\;=\;\textcolor{#22c55e}{Q(a)}\;+\;\textcolor{#c04bff}{c_{\text{puct}}}\cdot\textcolor{#7c5cff}{P(a)}\cdot\frac{\sqrt{N(s)}}{1+N(a)}$$
+          </div>
+          <dl class="params">
+            <div><dt class="tok tok--q">\(Q(a)\)</dt><dd>mean value of every simulation that has gone through <em>a</em>, read from the moving side's perspective. Exploitation.</dd></div>
+            <div><dt class="tok tok--p">\(P(a)\)</dt><dd>the policy head's prior for <em>a</em>. What the network thinks before any lookahead.</dd></div>
+            <div><dt>\(N(a)\)</dt><dd>visits to <em>a</em> so far</dd></div>
+            <div><dt>\(N(s)\)</dt><dd>visits to the parent position</dd></div>
+            <div><dt class="tok tok--c">\(c_{\text{puct}}\)</dt><dd>exploration weight. 2.5 during training; 3.5 on the deployed engine, because this network is still overconfident and benefits from being pushed to look wider.</dd></div>
+          </dl>
+        </div>
+
+        <p>
+          The second term is what makes this work. It starts large for
+          high-prior moves and <strong>decays as that move accumulates
+          visits</strong> — the <span class="tok">1 + N(a)</span> denominator
+          means the hundredth visit to a move is worth far less attention than
+          the first. Meanwhile <span class="tok">√N(s)</span> grows as the whole
+          search deepens, so exploration never dies off entirely. A move the
+          network dismissed can still get examined, just later.
+        </p>
+        <p>
+          So the search begins by trusting the network and ends by trusting the
+          results. Early simulations follow the policy almost exactly; after a
+          few hundred, <span class="tok tok--q">Q</span> dominates and the
+          visit distribution reflects what actually happened when the moves were
+          played out.
+        </p>
+
+        <h2>Two selections, worked through</h2>
+        <p>
+          Three legal moves, priors 0.60 / 0.30 / 0.10, with
+          <span class="tok tok--c">c<sub>puct</sub></span> = 2.5. After ten
+          simulations the root has learned something the policy did not know:
+        </p>
+
+        <div class="steptable">
+          <table>
+            <caption>After 10 simulations — √N(s) = 3.162</caption>
+            <thead><tr><th>move</th><th>P</th><th>N</th><th>Q</th><th>exploration term</th><th>score</th></tr></thead>
+            <tbody>
+              <tr><td>A</td><td>0.60</td><td>7</td><td>+0.100</td><td>0.593</td><td>0.693</td></tr>
+              <tr class="is-pick"><td>B</td><td>0.30</td><td>2</td><td>+0.350</td><td>0.791</td><td><strong>1.141</strong></td></tr>
+              <tr><td>C</td><td>0.10</td><td>0</td><td>0.000</td><td>0.791</td><td>0.791</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          <strong>B wins, despite half A's prior.</strong> A was the network's
+          favourite and got explored first, but seven visits shrank its
+          exploration term and the results came back mediocre. B looks better
+          where it has been tried. C, never tried at all, keeps its full
+          exploration term and is already ahead of A.
+        </p>
+        <p>
+          Simulation 11 goes to B and the leaf evaluates at −0.50, dragging B's
+          average down:
+        </p>
+
+        <div class="steptable">
+          <table>
+            <caption>After 11 simulations — √N(s) = 3.317</caption>
+            <thead><tr><th>move</th><th>P</th><th>N</th><th>Q</th><th>exploration term</th><th>score</th></tr></thead>
+            <tbody>
+              <tr><td>A</td><td>0.60</td><td>7</td><td>+0.100</td><td>0.622</td><td>0.722</td></tr>
+              <tr><td>B</td><td>0.30</td><td>3</td><td>+0.067</td><td>0.622</td><td>0.689</td></tr>
+              <tr class="is-pick"><td>C</td><td>0.10</td><td>0</td><td>0.000</td><td>0.829</td><td><strong>0.829</strong></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          One bad result is enough to drop B below A, and now C finally gets its
+          turn. That is the self-correcting part: a move only stays favoured
+          while the simulations keep agreeing, and a move the network rated at
+          10% still gets examined rather than being written off.
+        </p>
+
+        <h2>Noise, and where it goes</h2>
+        <p>
+          Trained on its own search output, a network can quietly stop
+          considering moves entirely — the prior collapses toward zero, the
+          exploration term never lifts them, they never get visited, and nothing
+          generates evidence to the contrary. During self-play the priors at the
+          <em>root only</em> are perturbed before searching:
+        </p>
+
+        <div class="formula">
+          <div class="formula__math">
+            $$P'(a)\;=\;(1-\textcolor{#c04bff}{\varepsilon})\,\textcolor{#7c5cff}{P(a)}\;+\;\textcolor{#c04bff}{\varepsilon}\,\eta_{a},\qquad \eta\sim\mathrm{Dir}(\textcolor{#c04bff}{\alpha})$$
+          </div>
+          <dl class="params">
+            <div><dt class="tok tok--c">\(\varepsilon\)</dt><dd>how much noise to mix in. 0.75 in training, 0.3 on the deployed engine.</dd></div>
+            <div><dt class="tok tok--c">\(\alpha\)</dt><dd>Dirichlet concentration. Higher spreads the noise more evenly across moves; 2.0 in training, raised twice after the policy head was caught collapsing rare promotion planes to roughly zero probability.</dd></div>
+          </dl>
+        </div>
+
+        <p>
+          Root-only is deliberate. Noise at the root changes which lines get
+          explored; noise deeper in the tree would corrupt the evaluations those
+          lines produce. And it is applied <em>once</em> per root — a detail
+          that turned out to matter more than it sounds, because the search runs
+          in repeated chunks while pondering, and re-drawing the noise on every
+          chunk quietly flattened the priors toward uniform until it was caught.
+        </p>
+        <p>
+          A last detail that looks like a mistake and isn't: the engine plays the
+          <strong>most-visited</strong> move, not the highest-valued one. A
+          single simulation returning +0.9 is noise; a move that attracted three
+          hundred visits earned them by repeatedly surviving. Visit count is the
+          more robust statistic, and it is the one that becomes π.
+        </p>
+
+        <!-- ─── Training ─── -->
+
+        <p class="case__next">
+          <a class="case__next-link" href="/chess/training">Next: training it at scale &rarr;</a>
+        </p>
+      </div>
+    </article>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer__inner">
+      <p>&copy; <span id="year">2026</span> Henry Liang</p>
+      <p class="footer__note"><a href="mailto:h74liang@uwaterloo.ca">h74liang@uwaterloo.ca</a></p>
+    </div>
+  </footer>
+
+  <script src="/js/main.js"></script>
+</body>
+</html>

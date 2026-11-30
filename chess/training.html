@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>Training at scale &mdash; Extinction Chess Engine &mdash; Henry Liang</title>
+  <meta name="description" content="1,300 iterations of self-play reinforcement learning: the infrastructure, the benchmarking, and the two regressions that were only visible in aggregate.">
+
+  <!-- NESTED PAGE: asset paths must be ROOT-RELATIVE (/css/...) or they
+       resolve under /chess/ and 404. -->
+  <link rel="canonical" href="https://henryliang.ca/chess/training">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://henryliang.ca/chess/training">
+  <meta property="og:site_name" content="Henry Liang">
+  <meta property="og:title" content="Training at scale &mdash; Extinction Chess Engine">
+  <meta property="og:description" content="1,300 iterations of self-play reinforcement learning: the infrastructure, the benchmarking, and the two regressions that were only visible in aggregate.">
+  <meta property="og:image" content="https://henryliang.ca/img/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/project.css?v=3">
+
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('theme');
+        var prefersLight = window.matchMedia('(prefers-color-scheme: light)').matches;
+        document.documentElement.setAttribute('data-theme', saved || (prefersLight ? 'light' : 'dark'));
+      } catch (e) {}
+    })();
+  </script>
+</head>
+
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="nav is-stuck" id="nav">
+    <div class="container nav__inner">
+      <a href="/" class="nav__logo">
+        <span class="nav__logo-mark" aria-hidden="true"></span>
+        <span>Henry Liang</span>
+      </a>
+      <nav class="nav__links" id="nav-links" aria-label="Main">
+        <a href="/">Overview</a>
+        <a href="/chess/rules">Rules</a>
+        <a href="/chess/network">Network</a>
+        <a href="/chess/search">Search</a>
+        <a href="/chess/training" aria-current="page">Training</a>
+        <a href="/play">Play</a>
+      </nav>
+      <div class="nav__actions">
+        <button class="icon-btn" id="theme-toggle" type="button" aria-label="Switch color theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 019.5 4a8.5 8.5 0 1010.5 10.5z"/></svg>
+        </button>
+        <button class="icon-btn nav__burger" id="nav-toggle" type="button"
+                aria-label="Open menu" aria-expanded="false" aria-controls="nav-links">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="container playpage">
+      <a class="back-link" href="/"><span aria-hidden="true">&larr;</span> Back to the overview</a>
+
+      <h1 class="playpage__title">Training at scale</h1>
+      <p class="playpage__lede">
+        Most of this project was not the algorithm. It was keeping a self-play loop running for months on shared hardware, and being able to tell improvement from noise when every number moves on its own.
+      </p>
+    </div>
+
+    <article>
+      <div class="container case__body">
+        <p>
+          Every iteration plays ~400 complete games against itself, harvests
+          roughly 15,000 positions, and trains on a rolling buffer of the last
+          five iterations. Then it does it again.
+        </p>
+
+        <div class="case__stats">
+          <div class="stat"><span class="stat__num">1,300</span><span class="stat__label">training iterations completed</span></div>
+          <div class="stat"><span class="stat__num">~10.7M</span><span class="stat__label">network evaluations per iteration</span></div>
+          <div class="stat"><span class="stat__num">3.5 hrs</span><span class="stat__label">wall-clock per iteration</span></div>
+          <div class="stat"><span class="stat__num">128</span><span class="stat__label">checkpoints archived (13 GB)</span></div>
+        </div>
+
+        <p>
+          That works out to well over 400,000 self-play games and several
+          billion network evaluations, spread across months of cluster time on
+          a mix of RTX 3090, 4090 and A10G nodes. Self-play generation is the
+          bottleneck by an enormous margin — the training step itself takes
+          about two minutes of each three-and-a-half-hour cycle.
+        </p>
+
+        <h2>The infrastructure is most of the work</h2>
+        <p>
+          A training run this long is really an exercise in operations. Jobs hit
+          SLURM wall-time limits and have to resubmit themselves mid-run,
+          preserving the replay buffer and optimizer state. Nodes fail. GPUs
+          crash mid-benchmark. At one point a driver upgrade drained the node
+          that generated supplementary games, and the loss curves quietly
+          <em>improved</em> — not because the model got better, but because a
+          smaller training set is a cleaner, weaker signal. Reading that
+          correctly, rather than celebrating it, mattered.
+        </p>
+        <p>
+          A separate incident cost a full iteration of logs: a job died with a
+          node failure, SLURM auto-requeued it, and the requeued run truncated
+          the original log file on open. The fix was one flag — appending rather
+          than truncating — but finding it meant reconstructing what happened
+          from checkpoint timestamps and the raw <code>.npz</code> buffers on disk.
+        </p>
+
+        <h2>Knowing whether it's improving</h2>
+        <p>
+          With no external opponent to measure against, strength is assessed
+          entirely through self-reference. Every tenth checkpoint triggers an
+          automated battery: head-to-head matches against recent iterations,
+          against distant historical anchors, a fixed tactical suite, and a
+          "win-taking" test that checks whether the engine converts positions
+          where an extinction capture is available.
+        </p>
+        <p>
+          This is noisier than it sounds. Head-to-head results between adjacent
+          checkpoints sit inside a ±7% noise floor, so a single matchup proves
+          nothing. Distant anchors are the load-bearing signal — if the current
+          model still beats a checkpoint from 900 iterations ago at the same
+          rate, it hasn't regressed, even when neighbouring comparisons look
+          flat.
+        </p>
+
+        <div class="case__stats">
+          <div class="stat"><span class="stat__num">98.5%</span><span class="stat__label">vs. the iteration-100 baseline</span></div>
+          <div class="stat"><span class="stat__num">100%</span><span class="stat__label">vs. random play</span></div>
+          <div class="stat"><span class="stat__num">95.0%</span><span class="stat__label">on the tactical suite</span></div>
+          <div class="stat"><span class="stat__num">64.5%</span><span class="stat__label">vs. iteration 1,200, the previous deployment</span></div>
+        </div>
+
+        <h2>Reading a plateau correctly</h2>
+        <p>
+          Around iteration 1,020 progress stalled — the model scored 51% against
+          its own predecessor from ten iterations earlier, statistically
+          indistinguishable from a tie. The diagnosis was that MCTS exploration
+          had narrowed: the search kept re-confirming what the network already
+          believed instead of testing alternatives.
+        </p>
+        <p>
+          Widening the root exploration parameters produced exactly the pattern
+          you'd hope for and exactly the one that looks like failure. Policy loss
+          rose. Head-to-head results against recent checkpoints dipped below 50%.
+          But the tactical suite jumped 15 points, and performance against
+          distant historical anchors held steady. The model wasn't worse — it
+          was playing <em>differently</em>, which depresses head-to-head scores
+          against its own recent lineage. Reverting on the loss curve alone
+          would have thrown away a real improvement.
+        </p>
+
+        <h2>The bug that was hiding inside the fix</h2>
+        <p>
+          Then, for about twenty iterations, the model started losing to itself.
+          Iteration 1,120 scored 42.5% against iteration 1,110. Iteration 1,130
+          managed 41.5% against iteration 1,090 and 42.5% against 1,070 — a
+          model consistently worse than versions of itself from forty iterations
+          earlier.
+        </p>
+        <p>
+          What made it hard to act on is that nothing looked broken. The
+          absolute markers held: still 100% against random play, still ~89%
+          against the iteration-100 baseline, tactical suite steady, win-taking
+          at 94%. Only the comparisons against its own recent lineage were
+          sliding, which is exactly the signature of harmless stylistic drift —
+          the thing the previous section says <em>not</em> to panic about. The
+          case for "wait and see" was genuinely strong right up until the
+          absolute markers began slipping too.
+        </p>
+        <p>
+          The cause turned out to be the <a href="/chess/network#drilling">terminal-position drilling</a> phase — the
+          fix for one weakness was quietly creating another. Drilling runs last
+          in each iteration, on curated near-terminal positions whose feature
+          distribution looks nothing like ordinary midgame play. It ran with the
+          network in training mode, so those final batches updated BatchNorm's
+          running mean and variance. At the default momentum of 0.1, the last
+          twenty batches carry <strong>1 − 0.9<sup>20</sup> ≈ 88%</strong> of
+          the exponential weight in those statistics at the moment the
+          checkpoint is saved.
+        </p>
+        <p>
+          So every checkpoint was being written with normalisation statistics
+          calibrated to drill positions, then loaded for the next round of
+          self-play where BatchNorm uses exactly those stored statistics to
+          normalise ordinary midgame positions. The network was being quietly
+          miscalibrated against the positions it actually plays, once per
+          iteration, compounding.
+        </p>
+        <p>
+          The fix is to put the BatchNorm layers in eval mode before drilling:
+          the running statistics freeze, while the learnable scale and bias
+          keep training normally. The next iteration's <code>model.train()</code>
+          restores them, so nothing needs unfreezing.
+        </p>
+        <p>
+          Iteration 1,140 was the first checkpoint fully trained under the fix,
+          and it produced the largest single-benchmark improvement in the
+          project's history: <strong>82.5% against iteration 1,130</strong>, and
+          25–30 point swings against every recent ancestor. The absolute markers
+          set new all-time peaks — 96.0% against the iteration-100 baseline,
+          beating a record that had stood since iteration 1,070. The record
+          has since been raised again, to 98.5% — set at iteration 1,190 and
+          matched by iteration 1,300, the checkpoint running on this site.
+        </p>
+        <p>
+          One honest cost came with it. Win-taking — converting positions where
+          an extinction capture is available — dropped from 80% to 72% at low
+          simulation counts. The distorted statistics had been giving the model
+          artificially sharp recognition of immediate wins, and correcting them
+          took that edge away. The bug was doing something useful. It was just
+          doing far more damage everywhere else.
+        </p>
+
+        <!-- ─── Reflection ─── -->
+      </div>
+    </article>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer__inner">
+      <p>&copy; <span id="year">2026</span> Henry Liang</p>
+      <p class="footer__note"><a href="mailto:h74liang@uwaterloo.ca">h74liang@uwaterloo.ca</a></p>
+    </div>
+  </footer>
+
+  <script src="/js/main.js"></script>
+</body>
+</html>

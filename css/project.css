@@ -455,3 +455,16 @@
   margin: 0;
   transform: none;
 }
+
+/* Hub cards on the overview: each card's heading is a link into a deep-dive
+   page, but the base .rulediff__col h3 rule is a muted uppercase label, so
+   without this they don't read as clickable at all. */
+.rulediff__col h3 a {
+  color: var(--accent-1);
+  text-decoration: none;
+}
+.rulediff__col h3 a:hover,
+.rulediff__col h3 a:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
