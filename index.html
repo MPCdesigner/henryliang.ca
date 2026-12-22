@@ -27,7 +27,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=2">
   <link rel="stylesheet" href="css/project.css?v=3">
 
   <!-- KaTeX for the maths. Chosen over MathJax: renders synchronously so
@@ -65,13 +65,12 @@
            home page is unfinished (parked at index-home.wip.html, untracked).
            Nav points at this page's own sections rather than a home page that
            isn't published. To restore the full site, see site_briefing.txt §14. -->
-      <a href="#top" class="nav__logo">
+      <a href="/" class="nav__logo">
         <span class="nav__logo-mark" aria-hidden="true"></span>
         <span>Henry Liang</span>
       </a>
       <nav class="nav__links" id="nav-links" aria-label="Main">
-        <a href="#variant">Variant</a>
-        <a href="#problem">Problem</a>
+        <a href="/" aria-current="page">Overview</a>
         <a href="/chess/rules">Rules</a>
         <a href="/chess/network">Network</a>
         <a href="/chess/search">Search</a>
@@ -113,7 +112,7 @@
           </dl>
 
           <div class="case__actions">
-            <a class="btn btn--ghost" href="#architecture">Read the architecture</a>
+            <a class="btn btn--ghost" href="/chess/network">Read the architecture</a>
           </div>
         </div>
       </header>

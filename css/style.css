@@ -372,8 +372,14 @@ em { color: var(--text-faint); font-style: italic; }
   transition: transform 0.3s var(--ease);
 }
 .nav__links a:hover::after,
-.nav__links a.is-current::after { transform: scaleX(1); transform-origin: left; }
-.nav__links a.is-current { color: var(--text); }
+.nav__links a.is-current::after,
+.nav__links a[aria-current="page"]::after { transform: scaleX(1); transform-origin: left; }
+.nav__links a.is-current,
+.nav__links a[aria-current="page"] { color: var(--text); }
+/* aria-current rather than .is-current for the active PAGE: the scroll-spy in
+   js/main.js toggles .is-current off every nav link whose href is not the
+   #section currently in view, and since the split no nav link is an anchor at
+   all - so anything set via .is-current would be cleared on first scroll. */
 
 .nav__resume {
   padding: 0.4rem 0.9rem;
